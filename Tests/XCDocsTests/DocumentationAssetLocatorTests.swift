@@ -1,6 +1,7 @@
 import Foundation
 import TestSupport
 import Testing
+import XCDocs
 
 @testable import XCDocsBridge
 @testable import XCDocsSupport
@@ -193,6 +194,168 @@ struct DocumentationAssetLocatorTests {
         let databaseDirectoryURL = try locator.databaseDirectoryURL()
 
         #expect(canonicalFileURL(databaseDirectoryURL) == canonicalFileURL(newerDatabaseURL))
+    }
+}
+
+@Suite("Documentation Asset Locator Across Roots")
+struct DocumentationAssetLocatorAcrossRootsTests {
+    @Test
+    func readsTheFirstRootThatHoldsAnAsset() throws {
+        let firstRootURL = try makeTemporaryDirectory()
+        let secondRootURL = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: firstRootURL)
+            try? FileManager.default.removeItem(at: secondRootURL)
+        }
+        let firstDatabaseURL = try createAsset(
+            at: firstRootURL.appendingPathComponent("first.asset", isDirectory: true),
+            includesIndex: true,
+            modificationDate: .distantPast.addingTimeInterval(10)
+        )
+        _ = try createAsset(
+            at: secondRootURL.appendingPathComponent("second.asset", isDirectory: true),
+            includesIndex: true,
+            modificationDate: .distantPast.addingTimeInterval(20)
+        )
+
+        let databaseDirectoryURL = try DocumentationAssetLocator.databaseDirectoryURL(inFirstOf: [
+            firstRootURL, secondRootURL,
+        ])
+
+        #expect(canonicalFileURL(databaseDirectoryURL) == canonicalFileURL(firstDatabaseURL))
+    }
+
+    @Test
+    func skipsRootsThatHoldNoAsset() throws {
+        let missingRootURL = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+        let rootWithoutIndexURL = try makeTemporaryDirectory()
+        let rootWithAssetURL = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: rootWithoutIndexURL)
+            try? FileManager.default.removeItem(at: rootWithAssetURL)
+        }
+        _ = try createAsset(
+            at: rootWithoutIndexURL.appendingPathComponent("unfinished.asset", isDirectory: true),
+            includesIndex: false,
+            modificationDate: .distantPast.addingTimeInterval(10)
+        )
+        let databaseURL = try createAsset(
+            at: rootWithAssetURL.appendingPathComponent("complete.asset", isDirectory: true),
+            includesIndex: true,
+            modificationDate: .distantPast.addingTimeInterval(10)
+        )
+
+        let databaseDirectoryURL = try DocumentationAssetLocator.databaseDirectoryURL(inFirstOf: [
+            missingRootURL, rootWithoutIndexURL, rootWithAssetURL,
+        ])
+
+        #expect(canonicalFileURL(databaseDirectoryURL) == canonicalFileURL(databaseURL))
+    }
+
+    @Test
+    func reportsASingleRootAsLookingInItAloneDoes() throws {
+        let rootURL = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+
+        let alone = try #require(
+            captureBridgeError { try DocumentationAssetLocator(assetRootURL: rootURL).databaseDirectoryURL() }
+        )
+        let acrossRoots = try #require(
+            captureBridgeError { try DocumentationAssetLocator.databaseDirectoryURL(inFirstOf: [rootURL]) }
+        )
+
+        #expect(acrossRoots.code == .assetNotFound)
+        #expect(acrossRoots.message == alone.message)
+    }
+
+    @Test
+    func namesEveryRootWhenNoneHoldsAnAsset() throws {
+        let firstRootURL = try makeTemporaryDirectory()
+        let secondRootURL = try makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: firstRootURL)
+            try? FileManager.default.removeItem(at: secondRootURL)
+        }
+
+        let error = try #require(
+            captureBridgeError {
+                try DocumentationAssetLocator.databaseDirectoryURL(inFirstOf: [firstRootURL, secondRootURL])
+            }
+        )
+
+        #expect(error.code == .assetNotFound)
+        #expect(error.message.contains(firstRootURL.path))
+        #expect(error.message.contains(secondRootURL.path))
+    }
+
+    @Test
+    func throwsWhenGivenNoRoots() throws {
+        let error = try #require(
+            captureBridgeError { try DocumentationAssetLocator.databaseDirectoryURL(inFirstOf: []) }
+        )
+
+        #expect(error.code == .assetNotFound)
+    }
+
+    @Test
+    func stopsAtARootItCouldNotRead() throws {
+        let underlyingError = NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSFileReadNoPermissionError,
+            userInfo: [NSLocalizedDescriptionKey: "Permission denied"]
+        )
+
+        do {
+            _ = try DocumentationAssetLocator.databaseDirectoryURL(
+                inFirstOf: [
+                    URL(fileURLWithPath: "/tmp/unreadable-root", isDirectory: true),
+                    URL(fileURLWithPath: "/tmp/later-root", isDirectory: true),
+                ],
+                fileManager: StubFileManager(contentsOfDirectoryError: underlyingError)
+            )
+            Issue.record("Expected the unreadable root's error to be rethrown.")
+        } catch let error as BridgeError {
+            Issue.record("Expected underlying filesystem error, got BridgeError: \(error)")
+        } catch { #expect((error as NSError).code == underlyingError.code) }
+    }
+}
+
+@Suite("Documentation Asset Root")
+struct DocumentationAssetRootTests {
+    @Test
+    func theSystemRootIsWhereXcodesAssetIsKept() {
+        #expect(DocumentationAssetRoot.system.url == DocumentationAssetLocator.systemAssetRootURL)
+    }
+
+    @Test
+    func containsAnAssetOnlyOnceItsIndexExists() throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let root = DocumentationAssetRoot(url: rootURL)
+        let assetURL = rootURL.appendingPathComponent("download.asset", isDirectory: true)
+
+        #expect(!root.containsAsset)
+
+        _ = try createAsset(at: assetURL, includesIndex: false, modificationDate: .distantPast.addingTimeInterval(10))
+        #expect(!root.containsAsset)
+
+        _ = try createAsset(at: assetURL, includesIndex: true, modificationDate: .distantPast.addingTimeInterval(10))
+        #expect(root.containsAsset)
+    }
+
+    @Test
+    func aMissingFolderContainsNoAsset() {
+        let rootURL = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+
+        #expect(!DocumentationAssetRoot(url: rootURL).containsAsset)
     }
 }
 

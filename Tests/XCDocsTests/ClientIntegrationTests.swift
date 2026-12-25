@@ -38,6 +38,12 @@ struct ClientIntegrationTests {
     }
 
     @Test
+    func readsAnAssetFromALaterRootWhenEarlierRootsHoldNone() async throws {
+        guard #available(macOS 26, *) else { return }
+        try await readsAnAssetFromALaterRootWhenEarlierRootsHoldNoneOnSupportedOS()
+    }
+
+    @Test
     func entryAppendsSectionContentForSymbols() async throws {
         guard #available(macOS 26, *) else { return }
         try await entryAppendsSectionContentForSymbolsOnSupportedOS()
@@ -152,6 +158,33 @@ private func searchDoesNotReturnArticleSectionsSeparatelyWhenParentArticleIsPres
                 || !result.entry.id.hasPrefix("\(LiveEnvironment.articleWithSectionsIdentifier)#")
         }
     )
+}
+
+@available(macOS 26, *)
+private func readsAnAssetFromALaterRootWhenEarlierRootsHoldNoneOnSupportedOS() async throws {
+    let fileManager = FileManager.default
+    let emptyRootURL = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let customRootURL = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try fileManager.createDirectory(at: emptyRootURL, withIntermediateDirectories: true)
+    try fileManager.createDirectory(at: customRootURL, withIntermediateDirectories: true)
+    defer {
+        try? fileManager.removeItem(at: emptyRootURL)
+        try? fileManager.removeItem(at: customRootURL)
+    }
+    let systemAssetURL = try LiveEnvironment.databaseDirectoryURL().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    try fileManager.createSymbolicLink(
+        at: customRootURL.appendingPathComponent("linked.asset", isDirectory: true),
+        withDestinationURL: systemAssetURL
+    )
+
+    let client = Client(assetRoots: [
+        DocumentationAssetRoot(url: emptyRootURL), DocumentationAssetRoot(url: customRootURL),
+    ])
+    let entry = try await client.entry(for: LiveEnvironment.documentationIdentifier)
+
+    #expect(entry.id == LiveEnvironment.documentationIdentifier)
+    #expect(entry.content?.isEmpty == false)
 }
 
 @available(macOS 26, *)

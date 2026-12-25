@@ -1,7 +1,7 @@
 import Foundation
 
 package struct DocumentationAssetLocator {
-    private static let defaultAssetRootURL = URL(
+    package static let systemAssetRootURL = URL(
         fileURLWithPath: "/System/Library/AssetsV2/com_apple_MobileAsset_AppleDeveloperDocumentation",
         isDirectory: true
     )
@@ -9,9 +9,29 @@ package struct DocumentationAssetLocator {
     private let assetRootURL: URL
     private let fileManager: FileManager
 
-    package init(assetRootURL: URL = Self.defaultAssetRootURL, fileManager: FileManager = .default) {
+    package init(assetRootURL: URL = Self.systemAssetRootURL, fileManager: FileManager = .default) {
         self.assetRootURL = assetRootURL
         self.fileManager = fileManager
+    }
+
+    package static func databaseDirectoryURL(inFirstOf assetRootURLs: [URL], fileManager: FileManager = .default) throws
+        -> URL
+    {
+        var missingAssetErrors: [BridgeError] = []
+        for assetRootURL in assetRootURLs {
+            do {
+                let locator = DocumentationAssetLocator(assetRootURL: assetRootURL, fileManager: fileManager)
+                return try locator.databaseDirectoryURL()
+            } catch let error as BridgeError where error.code == .assetNotFound { missingAssetErrors.append(error) }
+        }
+
+        if missingAssetErrors.count == 1, let error = missingAssetErrors.first { throw error }
+        guard !assetRootURLs.isEmpty else {
+            throw BridgeError(.assetNotFound, "No folder was given to look for an AppleDeveloperDocumentation asset in")
+        }
+
+        let paths = assetRootURLs.map(\.path).joined(separator: " or ")
+        throw BridgeError(.assetNotFound, "No AppleDeveloperDocumentation asset was found under \(paths)")
     }
 
     package func databaseDirectoryURL() throws -> URL {

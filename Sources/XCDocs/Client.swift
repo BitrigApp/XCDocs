@@ -9,10 +9,14 @@ import XCDocsSupport
 /// resolves search results into stable Swift value types.
 @available(macOS 26, *)
 public final class Client {
+    private let assetRoots: [DocumentationAssetRoot]
     private var cachedSearchClient: VectorSearchClient?
 
-    /// Creates a client for interacting with the local documentation asset.
-    public init() {}
+    /// Creates a client for interacting with a local documentation asset.
+    ///
+    /// - Parameter assetRoots: The folders to look for an asset in, in order. The client reads the first
+    ///   that holds one.
+    public init(assetRoots: [DocumentationAssetRoot] = [.system]) { self.assetRoots = assetRoots }
 
     /// Runs a semantic documentation search against Apple's local documentation database.
     ///
@@ -91,7 +95,7 @@ public final class Client {
     private func searchClient() async throws -> VectorSearchClient {
         if let cachedSearchClient { return cachedSearchClient }
 
-        let databaseDirectoryURL = try DocumentationAssetLocator().databaseDirectoryURL()
+        let databaseDirectoryURL = try DocumentationAssetLocator.databaseDirectoryURL(inFirstOf: assetRoots.map(\.url))
         let client = try await VectorSearchClient(databaseDirectoryURL: databaseDirectoryURL, readOnly: true)
         cachedSearchClient = client
         return client
