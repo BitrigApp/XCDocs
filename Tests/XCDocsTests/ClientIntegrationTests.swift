@@ -38,9 +38,9 @@ struct ClientIntegrationTests {
     }
 
     @Test
-    func readsAnAssetFromALaterRootWhenEarlierRootsHoldNone() async throws {
+    func readsAnAssetFromAnotherRoot() async throws {
         guard #available(macOS 26, *) else { return }
-        try await readsAnAssetFromALaterRootWhenEarlierRootsHoldNoneOnSupportedOS()
+        try await readsAnAssetFromAnotherRootOnSupportedOS()
     }
 
     @Test
@@ -161,16 +161,11 @@ private func searchDoesNotReturnArticleSectionsSeparatelyWhenParentArticleIsPres
 }
 
 @available(macOS 26, *)
-private func readsAnAssetFromALaterRootWhenEarlierRootsHoldNoneOnSupportedOS() async throws {
+private func readsAnAssetFromAnotherRootOnSupportedOS() async throws {
     let fileManager = FileManager.default
-    let emptyRootURL = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     let customRootURL = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try fileManager.createDirectory(at: emptyRootURL, withIntermediateDirectories: true)
     try fileManager.createDirectory(at: customRootURL, withIntermediateDirectories: true)
-    defer {
-        try? fileManager.removeItem(at: emptyRootURL)
-        try? fileManager.removeItem(at: customRootURL)
-    }
+    defer { try? fileManager.removeItem(at: customRootURL) }
     let systemAssetURL = try LiveEnvironment.databaseDirectoryURL().deletingLastPathComponent()
         .deletingLastPathComponent()
     try fileManager.createSymbolicLink(
@@ -178,9 +173,7 @@ private func readsAnAssetFromALaterRootWhenEarlierRootsHoldNoneOnSupportedOS() a
         withDestinationURL: systemAssetURL
     )
 
-    let client = Client(assetRoots: [
-        DocumentationAssetRoot(url: emptyRootURL), DocumentationAssetRoot(url: customRootURL),
-    ])
+    let client = Client(assetRoot: DocumentationAssetRoot(url: customRootURL))
     let entry = try await client.entry(for: LiveEnvironment.documentationIdentifier)
 
     #expect(entry.id == LiveEnvironment.documentationIdentifier)
