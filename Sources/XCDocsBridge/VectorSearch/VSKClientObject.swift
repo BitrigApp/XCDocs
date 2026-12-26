@@ -16,12 +16,12 @@ package final class VSKClientObject: PrivateObject {
             )
         else { throw BridgeError(.selectorUnavailable, "Missing -initWithConfig:error: on VSKClient") }
 
-        var errorObject: AnyObject?
+        var errorObject: NSError?
         guard let object = initialize(rawObject, Self.initSelector, config.base, &errorObject) else {
-            throw BridgeError(.operationFailed, "Failed to create VSKClient", underlyingError: errorObject as? Error)
+            throw BridgeError(.operationFailed, "Failed to create VSKClient", underlyingError: errorObject)
         }
 
-        if let errorObject = errorObject as? Error {
+        if let errorObject {
             throw BridgeError(
                 .operationFailed,
                 "VSKClient initialization reported an error",
@@ -48,7 +48,7 @@ package final class VSKClientObject: PrivateObject {
         guard let method = objcInstanceMethod(selector: Self.searchByVectorSelector, as: VSKSearchByVectorMethod.self)
         else { throw BridgeError(.selectorUnavailable, "Missing search selector on VSKClient") }
 
-        var errorObject: AnyObject?
+        var errorObject: NSError?
         let resultsObject = method(
             base,
             Self.searchByVectorSelector,
@@ -65,9 +65,7 @@ package final class VSKClientObject: PrivateObject {
             &errorObject
         )
 
-        if let errorObject = errorObject as? Error {
-            throw BridgeError(.searchFailed, "Vector search failed", underlyingError: errorObject)
-        }
+        if let errorObject { throw BridgeError(.searchFailed, "Vector search failed", underlyingError: errorObject) }
 
         guard let results = resultsObject as? [AnyObject] else {
             throw BridgeError(.invalidResponse, "Vector search returned an unexpected response")
@@ -89,7 +87,7 @@ package final class VSKClientObject: PrivateObject {
             )
         else { throw BridgeError(.selectorUnavailable, "Missing stringIdentifiedAssets selector on VSKClient") }
 
-        var errorObject: AnyObject?
+        var errorObject: NSError?
         let assetsObject = method(
             base,
             Self.stringIdentifiedAssetsSelector,
@@ -101,9 +99,7 @@ package final class VSKClientObject: PrivateObject {
             &errorObject
         )
 
-        if let errorObject = errorObject as? Error {
-            throw BridgeError(.searchFailed, "Asset lookup failed", underlyingError: errorObject)
-        }
+        if let errorObject { throw BridgeError(.searchFailed, "Asset lookup failed", underlyingError: errorObject) }
 
         guard let assets = assetsObject as? [AnyObject] else {
             throw BridgeError(.invalidResponse, "Asset lookup returned an unexpected response")
@@ -122,7 +118,7 @@ package final class VSKClientObject: PrivateObject {
             throw BridgeError(.selectorUnavailable, "Missing stringIdentifiersApplyingFilters selector on VSKClient")
         }
 
-        var errorObject: AnyObject?
+        var errorObject: NSError?
         let identifiersObject = method(
             base,
             Self.stringIdentifiersApplyingFiltersSelector,
@@ -130,7 +126,7 @@ package final class VSKClientObject: PrivateObject {
             &errorObject
         )
 
-        if let errorObject = errorObject as? Error {
+        if let errorObject {
             throw BridgeError(.searchFailed, "Identifier lookup failed", underlyingError: errorObject)
         }
 
@@ -172,18 +168,18 @@ package final class VSKClientObject: PrivateObject {
 }
 
 private typealias VSKClientInitMethod =
-    @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<AnyObject?>?) -> AnyObject?
+    @convention(c) (AnyObject, Selector, AnyObject, AutoreleasingUnsafeMutablePointer<NSError?>?) -> AnyObject?
 
 private typealias VSKSearchByVectorMethod =
     @convention(c) (
         AnyObject, Selector, NSData, NSArray?, NSArray?, NSArray?, Int32, Bool, Bool, NSNumber?, NSNumber?, NSNumber?,
-        UnsafeMutablePointer<AnyObject?>?
+        AutoreleasingUnsafeMutablePointer<NSError?>?
     ) -> AnyObject?
 
 private typealias VSKStringIdentifiedAssetsMethod =
     @convention(c) (
-        AnyObject, Selector, NSArray, NSArray?, AnyObject?, Bool, NSArray?, UnsafeMutablePointer<AnyObject?>?
+        AnyObject, Selector, NSArray, NSArray?, AnyObject?, Bool, NSArray?, AutoreleasingUnsafeMutablePointer<NSError?>?
     ) -> AnyObject?
 
 private typealias VSKStringIdentifiersApplyingFiltersMethod =
-    @convention(c) (AnyObject, Selector, NSArray?, UnsafeMutablePointer<AnyObject?>?) -> AnyObject?
+    @convention(c) (AnyObject, Selector, NSArray?, AutoreleasingUnsafeMutablePointer<NSError?>?) -> AnyObject?
