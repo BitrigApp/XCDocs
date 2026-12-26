@@ -1,7 +1,7 @@
 import Foundation
 
 package struct DocumentationAssetLocator {
-    private static let defaultAssetRootURL = URL(
+    package static let systemAssetRootURL = URL(
         fileURLWithPath: "/System/Library/AssetsV2/com_apple_MobileAsset_AppleDeveloperDocumentation",
         isDirectory: true
     )
@@ -9,7 +9,7 @@ package struct DocumentationAssetLocator {
     private let assetRootURL: URL
     private let fileManager: FileManager
 
-    package init(assetRootURL: URL = Self.defaultAssetRootURL, fileManager: FileManager = .default) {
+    package init(assetRootURL: URL = Self.systemAssetRootURL, fileManager: FileManager = .default) {
         self.assetRootURL = assetRootURL
         self.fileManager = fileManager
     }

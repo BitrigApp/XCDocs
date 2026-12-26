@@ -1,6 +1,7 @@
 import Foundation
 import TestSupport
 import Testing
+import XCDocs
 
 @testable import XCDocsBridge
 @testable import XCDocsSupport
@@ -193,6 +194,40 @@ struct DocumentationAssetLocatorTests {
         let databaseDirectoryURL = try locator.databaseDirectoryURL()
 
         #expect(canonicalFileURL(databaseDirectoryURL) == canonicalFileURL(newerDatabaseURL))
+    }
+}
+
+@Suite("Documentation Asset Root")
+struct DocumentationAssetRootTests {
+    @Test
+    func theSystemRootIsWhereXcodesAssetIsKept() {
+        #expect(DocumentationAssetRoot.system.url == DocumentationAssetLocator.systemAssetRootURL)
+    }
+
+    @Test
+    func containsAnAssetOnlyOnceItsIndexExists() throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let root = DocumentationAssetRoot(url: rootURL)
+        let assetURL = rootURL.appendingPathComponent("download.asset", isDirectory: true)
+
+        #expect(!root.containsAsset)
+
+        _ = try createAsset(at: assetURL, includesIndex: false, modificationDate: .distantPast.addingTimeInterval(10))
+        #expect(!root.containsAsset)
+
+        _ = try createAsset(at: assetURL, includesIndex: true, modificationDate: .distantPast.addingTimeInterval(10))
+        #expect(root.containsAsset)
+    }
+
+    @Test
+    func aMissingFolderContainsNoAsset() {
+        let rootURL = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+
+        #expect(!DocumentationAssetRoot(url: rootURL).containsAsset)
     }
 }
 
