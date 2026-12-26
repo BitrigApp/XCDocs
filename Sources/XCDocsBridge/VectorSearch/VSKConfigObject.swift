@@ -21,7 +21,7 @@ package struct VSKConfigObject: PrivateObject {
             )
         }
 
-        var errorObject: AnyObject?
+        var errorObject: NSError?
         guard
             let object = initialize(
                 rawObject,
@@ -36,11 +36,11 @@ package struct VSKConfigObject: PrivateObject {
             throw BridgeError(
                 .operationFailed,
                 "Failed to create VSKConfig for \(baseDirectoryURL.path)",
-                underlyingError: errorObject as? Error
+                underlyingError: errorObject
             )
         }
 
-        if let errorObject = errorObject as? Error {
+        if let errorObject {
             throw BridgeError(
                 .operationFailed,
                 "VSKConfig initialization reported an error for \(baseDirectoryURL.path)",
@@ -59,4 +59,5 @@ package struct VSKConfigObject: PrivateObject {
 }
 
 private typealias VSKConfigInitMethod =
-    @convention(c) (AnyObject, Selector, NSURL, Bool, NSNumber, Bool, UnsafeMutablePointer<AnyObject?>?) -> AnyObject?
+    @convention(c) (AnyObject, Selector, NSURL, Bool, NSNumber, Bool, AutoreleasingUnsafeMutablePointer<NSError?>?) ->
+    AnyObject?
