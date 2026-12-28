@@ -17,10 +17,23 @@ package struct DocumentationAssetLocator {
     package func databaseDirectoryURL() throws -> URL {
         let contents = try assetRootContents()
 
-        let candidates = try contents.filter { $0.pathExtension == "asset" }.filter { try hasReadableIndex(at: $0) }
-            .sorted { lhs, rhs in try modificationDate(for: lhs) > modificationDate(for: rhs) }
+        let indexedAssets = try contents.filter { $0.pathExtension == "asset" }.filter { try hasReadableIndex(at: $0) }
+
+        // Xcode can leave an asset with a 0-byte index beside a good one. SQLite opens it as a valid, empty
+        // database, so only its size shows that it's unusable.
+        let candidates = try indexedAssets.filter { try !hasEmptyIndex(at: $0) }.sorted { lhs, rhs in
+            try modificationDate(for: lhs) > modificationDate(for: rhs)
+        }
 
         guard let assetURL = candidates.first else {
+            if !indexedAssets.isEmpty {
+                throw BridgeError(
+                    .assetNotFound,
+                    "The documentation database under \(assetRootURL.path) is empty. "
+                        + "Downloading Developer Documentation again in Xcode (Settings > Components) should fix it."
+                )
+            }
+
             throw BridgeError(
                 .assetNotFound,
                 "No AppleDeveloperDocumentation asset was found under \(assetRootURL.path)"
@@ -78,6 +91,12 @@ package struct DocumentationAssetLocator {
 
             throw error
         }
+    }
+
+    private func hasEmptyIndex(at assetURL: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: indexURL(for: assetURL))
+        defer { try? handle.close() }
+        return try handle.seekToEnd() == 0
     }
 
     private func indexURL(for assetURL: URL) -> URL {

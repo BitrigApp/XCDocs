@@ -58,7 +58,7 @@ struct DocumentationAssetLocatorTests {
         let databaseDirectoryURL = try createAsset(
             at: assetURL,
             includesIndex: true,
-            modificationDate: .distantPast.addingTimeInterval(10)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 10)
         )
         let indexURL = databaseDirectoryURL.appendingPathComponent("index.sql")
 
@@ -91,12 +91,12 @@ struct DocumentationAssetLocatorTests {
         let olderValidDatabaseURL = try createAsset(
             at: olderValidAssetURL,
             includesIndex: true,
-            modificationDate: .distantPast.addingTimeInterval(10)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 10)
         )
         _ = try createAsset(
             at: newerInvalidAssetURL,
             includesIndex: false,
-            modificationDate: .distantPast.addingTimeInterval(20)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 20)
         )
 
         let locator = DocumentationAssetLocator(assetRootURL: rootURL)
@@ -114,7 +114,7 @@ struct DocumentationAssetLocatorTests {
         let databaseURL = try createAsset(
             at: assetURL,
             includesIndex: true,
-            modificationDate: .distantPast.addingTimeInterval(10)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 10)
         )
 
         let locator = DocumentationAssetLocator(assetRootURL: rootURL)
@@ -128,7 +128,7 @@ struct DocumentationAssetLocatorTests {
         let rootURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
 
-        let timestamp = Date.distantPast.addingTimeInterval(100)
+        let timestamp = Date(timeIntervalSinceReferenceDate: 100)
         let assetAURL = rootURL.appendingPathComponent("a.asset", isDirectory: true)
         let assetBURL = rootURL.appendingPathComponent("b.asset", isDirectory: true)
         let dbA = try createAsset(at: assetAURL, includesIndex: true, modificationDate: timestamp)
@@ -149,12 +149,12 @@ struct DocumentationAssetLocatorTests {
         _ = try createAsset(
             at: rootURL.appendingPathComponent("bad1.asset", isDirectory: true),
             includesIndex: false,
-            modificationDate: .distantPast.addingTimeInterval(10)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 10)
         )
         _ = try createAsset(
             at: rootURL.appendingPathComponent("bad2.asset", isDirectory: true),
             includesIndex: false,
-            modificationDate: .distantPast.addingTimeInterval(20)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 20)
         )
 
         let error = try #require(
@@ -162,6 +162,52 @@ struct DocumentationAssetLocatorTests {
         )
 
         #expect(error.code == .assetNotFound)
+    }
+
+    @Test(arguments: [10.0, 30.0])
+    func ignoresAnEmptyIndexWhetherOlderOrNewerThanAGoodOne(emptyAssetOffset: TimeInterval) throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let goodDatabaseURL = try createAsset(
+            at: rootURL.appendingPathComponent("good.asset", isDirectory: true),
+            includesIndex: true,
+            modificationDate: Date(timeIntervalSinceReferenceDate: 20)
+        )
+        _ = try createAsset(
+            at: rootURL.appendingPathComponent("empty.asset", isDirectory: true),
+            includesIndex: true,
+            indexContents: Data(),
+            modificationDate: Date(timeIntervalSinceReferenceDate: emptyAssetOffset)
+        )
+
+        let databaseDirectoryURL = try DocumentationAssetLocator(assetRootURL: rootURL).databaseDirectoryURL()
+
+        #expect(canonicalFileURL(databaseDirectoryURL) == canonicalFileURL(goodDatabaseURL))
+        #expect(DocumentationAssetRoot(url: rootURL).containsAsset)
+    }
+
+    @Test
+    func explainsHowToRecoverWhenEveryIndexIsEmpty() throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        for (name, offset) in [("older.asset", 10.0), ("newer.asset", 20.0)] {
+            _ = try createAsset(
+                at: rootURL.appendingPathComponent(name, isDirectory: true),
+                includesIndex: true,
+                indexContents: Data(),
+                modificationDate: Date(timeIntervalSinceReferenceDate: offset)
+            )
+        }
+
+        let error = try #require(
+            captureBridgeError { try DocumentationAssetLocator(assetRootURL: rootURL).databaseDirectoryURL() }
+        )
+
+        #expect(error.code == .assetNotFound)
+        #expect(error.message.contains("is empty"))
+        #expect(error.message.contains("Settings > Components"))
     }
 
     @Test
@@ -182,12 +228,12 @@ struct DocumentationAssetLocatorTests {
         _ = try createAsset(
             at: olderAssetURL,
             includesIndex: true,
-            modificationDate: .distantPast.addingTimeInterval(10)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 10)
         )
         let newerDatabaseURL = try createAsset(
             at: newerAssetURL,
             includesIndex: true,
-            modificationDate: .distantPast.addingTimeInterval(20)
+            modificationDate: Date(timeIntervalSinceReferenceDate: 20)
         )
 
         let locator = DocumentationAssetLocator(assetRootURL: rootURL)
@@ -205,18 +251,27 @@ struct DocumentationAssetRootTests {
     }
 
     @Test
-    func containsAnAssetOnlyOnceItsIndexExists() throws {
+    func containsAnAssetOnlyOnceItsIndexHasContents() throws {
         let rootURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
         let root = DocumentationAssetRoot(url: rootURL)
         let assetURL = rootURL.appendingPathComponent("download.asset", isDirectory: true)
+        let modificationDate = Date(timeIntervalSinceReferenceDate: 10)
 
         #expect(!root.containsAsset)
 
-        _ = try createAsset(at: assetURL, includesIndex: false, modificationDate: .distantPast.addingTimeInterval(10))
+        _ = try createAsset(at: assetURL, includesIndex: false, modificationDate: modificationDate)
         #expect(!root.containsAsset)
 
-        _ = try createAsset(at: assetURL, includesIndex: true, modificationDate: .distantPast.addingTimeInterval(10))
+        _ = try createAsset(
+            at: assetURL,
+            includesIndex: true,
+            indexContents: Data(),
+            modificationDate: modificationDate
+        )
+        #expect(!root.containsAsset)
+
+        _ = try createAsset(at: assetURL, includesIndex: true, modificationDate: modificationDate)
         #expect(root.containsAsset)
     }
 
@@ -252,7 +307,14 @@ private func makeTemporaryDirectory() throws -> URL {
     return directoryURL
 }
 
-private func createAsset(at assetURL: URL, includesIndex: Bool, modificationDate: Date) throws -> URL {
+/// Modification dates must be ones APFS can store. It clamps dates near `Date.distantPast` to a single value, which
+/// would make every asset the same age.
+private func createAsset(
+    at assetURL: URL,
+    includesIndex: Bool,
+    indexContents: Data = Data("index".utf8),
+    modificationDate: Date
+) throws -> URL {
     let fileManager = FileManager.default
     let databaseDirectoryURL = assetURL.appendingPathComponent("AssetData", isDirectory: true).appendingPathComponent(
         "documentation-db",
@@ -260,7 +322,7 @@ private func createAsset(at assetURL: URL, includesIndex: Bool, modificationDate
     )
 
     try fileManager.createDirectory(at: databaseDirectoryURL, withIntermediateDirectories: true)
-    if includesIndex { try Data().write(to: databaseDirectoryURL.appendingPathComponent("index.sql")) }
+    if includesIndex { try indexContents.write(to: databaseDirectoryURL.appendingPathComponent("index.sql")) }
     try fileManager.setAttributes([.modificationDate: modificationDate], ofItemAtPath: assetURL.path)
     return databaseDirectoryURL
 }
