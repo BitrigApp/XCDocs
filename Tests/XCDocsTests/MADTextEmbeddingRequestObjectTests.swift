@@ -57,6 +57,27 @@ struct MADTextEmbeddingRequestObjectTests {
             #expect(error.message == "Embedding element count mismatch: expected 3, got 2")
         } catch { Issue.record("Unexpected error: \(error)") }
     }
+
+    @Test
+    @PrivateObjectActor
+    func usesTheExtendedContextWithTruncation() {
+        let fixture = TruncatingRequestFixture()
+
+        MADTextEmbeddingRequestObject(base: fixture).useExtendedContext()
+
+        #expect(fixture.extendedContextLength)
+        #expect(fixture.allowTruncation)
+    }
+
+    @Test
+    @PrivateObjectActor
+    func usesTheExtendedContextWhereTruncationIsUnavailable() {
+        let fixture = ExtendedRequestFixture()
+
+        MADTextEmbeddingRequestObject(base: fixture).useExtendedContext()
+
+        #expect(fixture.extendedContextLength)
+    }
 }
 
 @objcMembers
@@ -65,6 +86,12 @@ private final class EmbeddingRequestFixture: NSObject {
 
     init(results: [EmbeddingResultFixture]) { self.embeddingResults = results }
 }
+
+@objcMembers
+private class ExtendedRequestFixture: NSObject { dynamic var extendedContextLength = false }
+
+@objcMembers
+private final class TruncatingRequestFixture: ExtendedRequestFixture { dynamic var allowTruncation = false }
 
 @objcMembers
 private final class EmbeddingResultFixture: NSObject {
