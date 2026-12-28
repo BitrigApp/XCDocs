@@ -11,6 +11,21 @@ package struct MADTextEmbeddingRequestObject: PrivateObject {
         try FrameworkLoader.loadMediaAnalysisServices()
         let cls = try Self.requiredNSObjectClass(named: "MADTextEmbeddingRequest")
         self.base = cls.init()
+        useExtendedContext()
+    }
+
+    /// Has the request embed about 510 tokens rather than 75, and leave out the text after those rather than return no
+    /// embedding, as Xcode's documentation search does.
+    ///
+    /// macOS can truncate only since 26.4. Truncation is of use only together with the extended context: alone, it gives
+    /// every long text the same meaningless embedding.
+    func useExtendedContext() {
+        guard let object = base as? NSObject, object.responds(to: NSSelectorFromString("setExtendedContextLength:"))
+        else { return }
+        object.setValue(true, forKey: "extendedContextLength")
+
+        guard object.responds(to: NSSelectorFromString("setAllowTruncation:")) else { return }
+        object.setValue(true, forKey: "allowTruncation")
     }
 
     package var embeddingResults: [MADTextEmbeddingResultObject] {

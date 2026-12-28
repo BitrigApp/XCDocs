@@ -13,6 +13,12 @@ struct ClientIntegrationTests {
         try await searchReturnsResultsForALiveQueryOnSupportedOS()
     }
 
+    @Test(arguments: [450, 1_300, 5_000])
+    func searchReturnsRelevantResultsForLongQueries(length: Int) async throws {
+        guard #available(macOS 26, *) else { return }
+        try await searchReturnsRelevantResultsForLongQueriesOnSupportedOS(length: length)
+    }
+
     @Test
     func frameworkFilteringWorksEndToEnd() async throws {
         guard #available(macOS 26, *) else { return }
@@ -74,6 +80,17 @@ private func searchReturnsResultsForALiveQueryOnSupportedOS() async throws {
     let results = try await client.search(LiveEnvironment.searchQuery, limit: 3)
 
     #expect(!results.isEmpty)
+}
+
+@available(macOS 26, *)
+private func searchReturnsRelevantResultsForLongQueriesOnSupportedOS(length: Int) async throws {
+    let sentence =
+        "How do I set the width of a column in a SwiftUI navigation split view and choose which one collapses? "
+    let query = String(String(repeating: sentence, count: length / sentence.count + 1).prefix(length))
+
+    let results = try await Client().search(query, limit: 5)
+
+    #expect(results.contains { $0.entry.id.contains("NavigationSplitView") })
 }
 
 @available(macOS 26, *)
