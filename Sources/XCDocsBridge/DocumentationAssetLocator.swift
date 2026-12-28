@@ -27,11 +27,13 @@ package struct DocumentationAssetLocator {
 
         guard let assetURL = candidates.first else {
             if !indexedAssets.isEmpty {
-                throw BridgeError(
-                    .assetNotFound,
-                    "The documentation database under \(assetRootURL.path) is empty. "
-                        + "Downloading Developer Documentation again in Xcode (Settings > Components) should fix it."
-                )
+                var message = "The documentation database under \(assetRootURL.path) is empty."
+                // Xcode only downloads to the system folder.
+                if assetRootURL.standardizedFileURL.path == Self.systemAssetRootURL.standardizedFileURL.path {
+                    message +=
+                        " Downloading Developer Documentation again in Xcode (Settings > Components) should fix it."
+                }
+                throw BridgeError(.assetNotFound, message)
             }
 
             throw BridgeError(

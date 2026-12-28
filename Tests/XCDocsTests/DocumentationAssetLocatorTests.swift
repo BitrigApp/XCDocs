@@ -35,7 +35,7 @@ struct DocumentationAssetLocatorTests {
         )
         let locator = DocumentationAssetLocator(
             assetRootURL: rootURL,
-            fileManager: StubFileManager(contentsOfDirectoryError: underlyingError)
+            fileManager: StubFileManager(contentsOfDirectory: .failure(underlyingError))
         )
 
         do {
@@ -187,8 +187,8 @@ struct DocumentationAssetLocatorTests {
         #expect(DocumentationAssetRoot(url: rootURL).containsAsset)
     }
 
-    @Test
-    func explainsHowToRecoverWhenEveryIndexIsEmpty() throws {
+    @Test(arguments: [true, false])
+    func suggestsDownloadingAgainInXcodeOnlyWhenEverySystemIndexIsEmpty(isSystemRoot: Bool) throws {
         let rootURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
 
@@ -201,13 +201,18 @@ struct DocumentationAssetLocatorTests {
             )
         }
 
-        let error = try #require(
-            captureBridgeError { try DocumentationAssetLocator(assetRootURL: rootURL).databaseDirectoryURL() }
+        // Lists the temporary assets as the system folder's, so the test never touches the real one.
+        let assetURLs = try FileManager.default.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: nil)
+        let assetRootURL = isSystemRoot ? DocumentationAssetLocator.systemAssetRootURL : rootURL
+        let locator = DocumentationAssetLocator(
+            assetRootURL: assetRootURL,
+            fileManager: StubFileManager(contentsOfDirectory: .success(assetURLs))
         )
+        let error = try #require(captureBridgeError { try locator.databaseDirectoryURL() })
 
         #expect(error.code == .assetNotFound)
-        #expect(error.message.contains("is empty"))
-        #expect(error.message.contains("Settings > Components"))
+        #expect(error.message.contains("\(assetRootURL.path) is empty"))
+        #expect(error.message.contains("Settings > Components") == isSystemRoot)
     }
 
     @Test
@@ -330,10 +335,10 @@ private func createAsset(
 private func canonicalFileURL(_ url: URL) -> URL { url.standardizedFileURL.resolvingSymlinksInPath() }
 
 private final class StubFileManager: FileManager {
-    private let contentsOfDirectoryError: Error
+    private let contentsOfDirectory: Result<[URL], Error>
 
-    init(contentsOfDirectoryError: Error) {
-        self.contentsOfDirectoryError = contentsOfDirectoryError
+    init(contentsOfDirectory: Result<[URL], Error>) {
+        self.contentsOfDirectory = contentsOfDirectory
         super.init()
     }
 
@@ -341,5 +346,5 @@ private final class StubFileManager: FileManager {
         at url: URL,
         includingPropertiesForKeys keys: [URLResourceKey]?,
         options mask: DirectoryEnumerationOptions = []
-    ) throws -> [URL] { throw contentsOfDirectoryError }
+    ) throws -> [URL] { try contentsOfDirectory.get() }
 }
